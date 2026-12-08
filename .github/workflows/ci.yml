@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A new push to the same branch supersedes the run in flight.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build static export
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
+      - name: Verify static export
+        run: |
+          test -f out/index.html || { echo "::error::out/index.html missing — next.config.mjs must keep output: \"export\""; exit 1; }
+          test -f out/privacy/index.html || { echo "::error::out/privacy/index.html missing — /privacy/ route not exported"; exit 1; }
+          echo "Exported $(find out -name '*.html' | wc -l | tr -d ' ') HTML pages"
+
+      - name: Check internal links and assets
+        run: npm run check:links
+
+      - name: Report size
+        run: |
+          {
+            echo "### Static export"
+            echo ""
+            echo "| Path | Size |"
+            echo "| --- | --- |"
+            du -sh out | awk '{print "| out/ | " $1 " |"}'
+            du -sh out/_next 2>/dev/null | awk '{print "| out/_next | " $1 " |"}'
+            du -sh out/fonts 2>/dev/null | awk '{print "| out/fonts | " $1 " |"}'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: static-export
+          path: out
+          retention-days: 7

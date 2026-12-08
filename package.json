@@ -1,8 +1,12 @@
 {
   "name": "notch-assistant-site",
   "private": true,
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
-    "build": "next build"
+    "build": "next build",
+    "check:links": "node scripts/check-links.mjs"
   },
   "dependencies": {
     "next": "^15.5.0",
